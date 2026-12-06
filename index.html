@@ -134,6 +134,7 @@ input[type=range]{width:100%;accent-color:var(--tom);height:44px}
 .sbox{position:relative;background:var(--soft);min-height:0;touch-action:none}
 .sbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .sbox canvas:active{cursor:grabbing}
+.vfit{position:absolute;top:10px;right:10px;min-height:40px;padding:0 14px;border-radius:99px;border:0;background:var(--ink);color:var(--bg);font:600 14px var(--disp);z-index:1}
 .hint{position:absolute;left:16px;right:16px;bottom:12px;margin:0;text-align:center;font-weight:700;color:var(--mute);pointer-events:none}
 .ctrls{padding:14px 18px 20px;overflow-y:auto;border-left:2px solid var(--line)}
 .tabs{display:flex;gap:4px;background:var(--soft);border-radius:99px;padding:4px;margin-bottom:6px}
@@ -143,7 +144,7 @@ input[type=range]{width:100%;accent-color:var(--tom);height:44px}
 .sl{margin-top:10px}
 .sl label{display:flex;justify-content:space-between;font-weight:700}
 .sl input{height:36px}
-@media(max-width:760px){.modal{padding:0}.mbox{border-radius:0;height:100%}.mbody{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.1fr) minmax(0,1fr)}.ctrls{border-left:0;border-top:2px solid var(--line)}}
+@media(max-width:760px){.modal{padding:0}.mbox{border-radius:0;height:100%}.mbody{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.9fr) minmax(0,1fr)}.ctrls{border-left:0;border-top:2px solid var(--line);padding:10px 14px 16px}.mhead{padding:10px 14px 4px}.mhead h2{font-size:22px}.strip{padding:4px 14px 8px}.strip button{width:46px;height:46px;border-radius:10px}}
 @keyframes pop{0%{transform:scale(.6,1.3);opacity:0}100%{transform:none;opacity:1}}
 @keyframes squash{0%,100%{transform:translateY(0)}45%,60%{transform:translateY(30px)}}
 @keyframes squish{0%,100%{transform:none}45%,60%{transform:scale(1.08,.72)}}
@@ -242,7 +243,7 @@ input[type=range]{width:100%;accent-color:var(--tom);height:44px}
     <div class="mhead"><h2 id="mt">Customize</h2><div class="mh-acts"><button class="link" id="mreset" type="button">Reset this one</button><button class="btn" id="mdone" type="button">Done</button></div></div>
     <div class="strip" id="strip" aria-label="Pick a file"></div>
     <div class="mbody">
-      <div class="sbox" id="sbox"><canvas id="cv"></canvas><p class="hint" id="hint"></p></div>
+      <div class="sbox" id="sbox"><canvas id="cv"></canvas><button class="vfit" id="vfit" type="button" hidden>Fit view</button><p class="hint" id="hint"></p></div>
       <div class="ctrls" id="ctrls">
         <div class="tabs" role="tablist" id="tabs"><button role="tab" data-t="place">Place</button><button role="tab" data-t="crop">Crop</button><button role="tab" data-t="color">Colors</button></div>
         <div data-pane="place">
@@ -614,7 +615,7 @@ async function editedFull(it,max,bg){
   const c=toCanvas(it.src,max,bg);if(!it.ed)return c;
   return cropC(colorize(rotFlip(c,it.ed),it.ed.f),it.ed.crop);
 }
-const E={i:-1,tab:'place',drag:null,asp:0,base:null,out:null,dirty:false};
+const E={i:-1,tab:'place',drag:null,asp:0,base:null,out:null,dirty:false,vz:1,vx:0,vy:0,pts:new Map(),pinch:null};
 const cv=$('#cv'),cx=cv.getContext('2d');
 const cur=()=>st.files[E.i];
 async function openEditor(){
@@ -634,7 +635,7 @@ function prevOut(m){if(m===cur())return outC();const ed=edOf(m);return m._po||(m
 async function prep(m){if(!m.src)m.src=await decodeImage(m.file);if(!m.small)m.small=toCanvas(m.src,1100,null);if(!m.thumb)m.thumb=toCanvas(m.small,160,'#fff').toDataURL('image/jpeg',.7)}
 async function pick(i){
   if(cur())cur()._po=null;
-  E.i=i;renderStrip();const it=cur(),img=it.kind==='image';
+  E.i=i;E.vz=1;E.vx=E.vy=0;renderStrip();const it=cur(),img=it.kind==='image';
   $('#ctrls').hidden=!img;E.base=E.out=null;
   if(!img){$('#hint').textContent='Word docs, PDFs and text go in just as they are. Pick a picture to customize it.';draw();return}
   $('#hint').textContent='Opening…';draw();
@@ -666,9 +667,9 @@ function syncUI(){
 function view(){
   const it=cur(),W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
-  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);return{it,W,H};
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);cx.translate(E.vx,E.vy);cx.scale(E.vz,E.vz);$('#vfit').hidden=E.vz<=1.01;return{it,W,H};
 }
-function fitBox(w,h,W,H,pad){const s=Math.min((W-2*pad)/w,(H-2*pad-30)/h);return{s,ox:(W-w*s)/2,oy:(H-30-h*s)/2}}
+function fitBox(w,h,W,H,pad){if(W<520)pad=10;const s=Math.min((W-2*pad)/w,(H-2*pad-30)/h);return{s,ox:(W-w*s)/2,oy:(H-30-h*s)/2}}
 function shadowRect(x,y,w,h){cx.save();cx.shadowColor='rgba(60,40,20,.25)';cx.shadowBlur=18;cx.shadowOffsetY=6;cx.fillStyle='#fff';cx.fillRect(x,y,w,h);cx.restore()}
 function draw(){
   const {it,W,H}=view();if(!W||!it||!E.base)return;
@@ -684,7 +685,7 @@ function draw(){
     cx.restore();E.g={...g,bw:b.width,bh:b.height,r};return;
   }
   const o=outC();
-  if(!pagePlace()){const g=fitBox(o.width,o.height,W,H,24);shadowRect(g.ox,g.oy,o.width*g.s,o.height*g.s);cx.drawImage(o,g.ox,g.oy,o.width*g.s,o.height*g.s);E.g=null;return}
+  if(!pagePlace()){const g=fitBox(o.width,o.height,W,H,24);shadowRect(g.ox,g.oy,o.width*g.s,o.height*g.s);cx.drawImage(o,g.ox,g.oy,o.width*g.s,o.height*g.s);E.g={...g,pw:o.width,ph:o.height};return}
   const items=sheetItems(),cs=items.map(prevOut),L=sheetLayout(cs,edOf(items[0]).ori),pw=L.pw,ph=L.ph,g=fitBox(pw,ph,W,H,24),rects=[];
   shadowRect(g.ox,g.oy,pw*g.s,ph*g.s);
   cx.save();cx.beginPath();cx.rect(g.ox,g.oy,pw*g.s,ph*g.s);cx.clip();
@@ -695,23 +696,46 @@ function draw(){
 }
 let raf=0;const later=f=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(f)};
 const touched=()=>{E.dirty=true};
-const ptr=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
+const scr=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
+const toW=q=>({x:(q.x-E.vx)/E.vz,y:(q.y-E.vy)/E.vz});
+const ptr=e=>toW(scr(e));
+const inR=(p,R)=>R&&p.x>=R.x&&p.x<=R.x+R.w&&p.y>=R.y&&p.y<=R.y+R.h;
+function pageRect(){const g=E.g;if(!g)return null;if(g.r&&E.tab==='crop')return{x:g.ox,y:g.oy,w:g.bw*g.s,h:g.bh*g.s};if(g.pw)return{x:g.ox,y:g.oy,w:g.pw*g.s,h:g.ph*g.s};return null}
+function setView(z,mx,my,wx,wy){E.vz=Math.min(6,Math.max(1,z));if(E.vz===1){E.vx=E.vy=0}else{E.vx=mx-wx*E.vz;E.vy=my-wy*E.vz}later(draw)}
 cv.addEventListener('pointerdown',e=>{
-  const it=cur();if(!it||!it.ed||!E.g)return;const p=ptr(e),ed=it.ed;
+  E.pts.set(e.pointerId,scr(e));cv.setPointerCapture(e.pointerId);
+  const it=cur();if(!it)return;
+  if(E.pts.size===2){
+    const [a,b]=[...E.pts.values()],m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},mw=toW(m),d=Math.hypot(a.x-b.x,a.y-b.y)||1;
+    const mine=E.tab!=='crop'&&pagePlace()&&it.ed&&E.g&&E.g.rects?E.g.rects.find(q=>q.m===it):null;
+    const pr=pageRect(),on=q=>inR(q,mine.R)&&inR(q,pr),onPic=mine&&(on(toW(a))||on(toW(b))||on(mw));
+    E.drag=null;E.pinch=onPic?{mode:'scale',d,s0:it.ed.scale}:{mode:'view',d,z0:E.vz,wx:mw.x,wy:mw.y};return;
+  }
+  if(E.pts.size>2||!it.ed||!E.g)return;
+  const p=ptr(e),q=scr(e),ed=it.ed;
+  if(E.vz>1&&!inR(p,pageRect())){E.drag={m:'view',q,vx:E.vx,vy:E.vy};return}
   if(E.tab==='crop'){
-    const r=E.g.r,near=(a,b)=>Math.abs(p.x-a)<24&&Math.abs(p.y-b)<24;let m=null;
+    const r=E.g.r,t=24/E.vz,near=(a,b)=>Math.abs(p.x-a)<t&&Math.abs(p.y-b)<t;let m=null;
     if(near(r.x,r.y))m='nw';else if(near(r.x+r.w,r.y))m='ne';else if(near(r.x,r.y+r.h))m='sw';else if(near(r.x+r.w,r.y+r.h))m='se';
     else if(p.x>r.x&&p.x<r.x+r.w&&p.y>r.y&&p.y<r.y+r.h)m='move';
-    if(!m)return;E.drag={m,p,k:{...ed.crop}};
+    if(!m){if(E.vz>1)E.drag={m:'view',q,vx:E.vx,vy:E.vy};return}E.drag={m,p,k:{...ed.crop}};
   }else{
-    if(!pagePlace())return;
-    const hit=[...(E.g.rects||[])].reverse().find(q=>p.x>=q.R.x&&p.x<=q.R.x+q.R.w&&p.y>=q.R.y&&p.y<=q.R.y+q.R.h);
+    if(!pagePlace()){if(E.vz>1)E.drag={m:'view',q,vx:E.vx,vy:E.vy};return}
+    const hit=[...(E.g.rects||[])].reverse().find(q=>inR(p,q.R));
     if(hit&&hit.m!==it){pick(st.files.indexOf(hit.m));return}
     E.drag={m:'pan',p,px:ed.px,py:ed.py}}
-  cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove',e=>{
-  const D=E.drag;if(!D)return;const it=cur(),ed=it.ed,p=ptr(e),g=E.g,dx=p.x-D.p.x,dy=p.y-D.p.y;touched();
+  if(!E.pts.has(e.pointerId))return;E.pts.set(e.pointerId,scr(e));
+  if(E.pinch){
+    if(E.pts.size<2)return;const [a,b]=[...E.pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1,P=E.pinch;
+    if(P.mode==='scale'){const ed=cur().ed;ed.scale=Math.min(4,Math.max(.1,P.s0*d/P.d));$('#sz').value=Math.round(ed.scale*100);$('#szv').textContent=Math.round(ed.scale*100)+'%';touched();later(draw)}
+    else setView(P.z0*d/P.d,(a.x+b.x)/2,(a.y+b.y)/2,P.wx,P.wy);
+    return;
+  }
+  const D=E.drag;if(!D)return;
+  if(D.m==='view'){const q=scr(e);E.vx=D.vx+q.x-D.q.x;E.vy=D.vy+q.y-D.q.y;later(draw);return}
+  const it=cur(),ed=it.ed,p=ptr(e),g=E.g,dx=p.x-D.p.x,dy=p.y-D.p.y;touched();
   if(D.m==='pan'){ed.px=D.px+dx/(g.pw*g.s);ed.py=D.py+dy/(g.ph*g.s);later(draw);return}
   const ux=dx/(g.bw*g.s),uy=dy/(g.bh*g.s),k=D.k,c=ed.crop,mn=.05;
   if(D.m==='move'){c.x=Math.min(Math.max(0,k.x+ux),1-k.w);c.y=Math.min(Math.max(0,k.y+uy),1-k.h);later(draw);return}
@@ -723,7 +747,13 @@ cv.addEventListener('pointermove',e=>{
     if(D.m.includes('w'))x1=x2-w;else x2=x1+w;if(D.m.includes('n'))y1=y2-h;else y2=y1+h}
   Object.assign(c,{x:x1,y:y1,w:x2-x1,h:y2-y1});later(draw);
 });
-['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{if(E.drag){E.drag=null;E.out=null;draw()}}));
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>cv.addEventListener(t,e=>{
+  if(!E.pts.delete(e.pointerId))return;
+  if(E.pinch){if(E.pts.size<2)E.pinch=null;E.drag=null;return}
+  if(E.drag){E.drag=null;E.out=null;draw()}
+}));
+cv.addEventListener('wheel',e=>{e.preventDefault();const q=scr(e),w=toW(q);setView(E.vz*Math.exp(-e.deltaY*.0015),q.x,q.y,w.x,w.y)},{passive:false});
+$('#vfit').addEventListener('click',()=>{E.vz=1;E.vx=E.vy=0;draw()});
 function setAsp(a){
   const it=cur(),c=it.ed.crop,b=E.base;touched();
   if(a==='full'){E.asp=0;Object.assign(c,{x:0,y:0,w:1,h:1})}
